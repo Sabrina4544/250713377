@@ -1,36 +1,55 @@
-
 <?php
 session_start();
 
+// Memastikan pelanggan sudah login dan keranjang tidak kosong
 if (!isset($_SESSION['user_id']) || empty($_SESSION['cart'])) {
     header('Location: pemesanan.php');
     exit;
 }
 
-// Mengambil koordinat dari halaman checkout
 $latitude = $_POST['latitude'] ?? '';
 $longitude = $_POST['longitude'] ?? '';
 
-// Memastikan koordinat tersedia dan valid
 if (
     $latitude === '' ||
     $longitude === '' ||
     !is_numeric($latitude) ||
     !is_numeric($longitude) ||
-    (float)$latitude < -90 ||
-    (float)$latitude > 90 ||
-    (float)$longitude < -180 ||
-    (float)$longitude > 180
+    (float) $latitude < -90 ||
+    (float) $latitude > 90 ||
+    (float) $longitude < -180 ||
+    (float) $longitude > 180
 ) {
     header('Location: checkout.php');
     exit;
 }
 
-$latitude = (float)$latitude;
-$longitude = (float)$longitude;
+$latitude = (float) $latitude;
+$longitude = (float) $longitude;
+
+
+$metodePembayaran = $_POST['metode_pembayaran'] ?? '';
+
+$metodeValid = array(
+    'COD',
+    'Transfer Bank',
+    'QRIS'
+);
+
+if (!in_array($metodePembayaran, $metodeValid, true)) {
+    die('Metode pembayaran tidak valid.');
+}
+
+
+if ($metodePembayaran === 'COD') {
+    $statusPembayaran = 'Belum Dibayar';
+} else {
+    $statusPembayaran = 'Menunggu Konfirmasi';
+}
 
 $pdo = require __DIR__ . '/database.php';
 $userId = $_SESSION['user_id'];
+
 
 $produk = array(
     array('id' => 1, 'nama' => 'Butter Croissant', 'harga' => 18000),
@@ -43,13 +62,23 @@ $produk = array(
     array('id' => 8, 'nama' => 'Cheese Bun', 'harga' => 20000)
 );
 
+
 $totalHarga = 0;
 $itemsToInsert = array();
 
 foreach ($_SESSION['cart'] as $id => $qty) {
+
+    $qty = (int) $qty;
+
+    if ($qty < 1) {
+        continue;
+    }
+
     foreach ($produk as $p) {
-        if ($p['id'] == $id) {
-            $totalHarga += ($p['harga'] * $qty);
+
+        if ((int) $p['id'] === (int) $id) {
+
+            $totalHarga += $p['harga'] * $qty;
 
             $itemsToInsert[] = array(
                 'nama' => $p['nama'],
@@ -62,35 +91,75 @@ foreach ($_SESSION['cart'] as $id => $qty) {
     }
 }
 
+// Memastikan ada produk yang valid
+if (empty($itemsToInsert) || $totalHarga <= 0) {
+    die('Keranjang tidak memiliki produk yang valid.');
+}
+
+// =====================================
+// MENYIMPAN PESANAN
+// =====================================
+
 try {
+
     $pdo->beginTransaction();
 
-    // Menyimpan pesanan beserta koordinat pelanggan
+    // Menyimpan data utama pesanan
     $stmtOrder = $pdo->prepare(
         "INSERT INTO orders
-        (user_id, total_harga, status, latitude, longitude)
+        (
+            user_id,
+            total_harga,
+            status,
+            latitude,
+            longitude,
+            metode_pembayaran,
+            status_pembayaran
+        )
         VALUES
-        (:user_id, :total, 'Diproses', :latitude, :longitude)"
+        (
+            :user_id,
+            :total,
+            'Diproses',
+            :latitude,
+            :longitude,
+            :metode,
+            :status_pembayaran
+        )"
     );
 
     $stmtOrder->execute(array(
         ':user_id' => $userId,
         ':total' => $totalHarga,
         ':latitude' => $latitude,
-        ':longitude' => $longitude
+        ':longitude' => $longitude,
+        ':metode' => $metodePembayaran,
+        ':status_pembayaran' => $statusPembayaran
     ));
+
 
     $orderId = $pdo->lastInsertId();
 
-    // Menyimpan detail produk
+
     $stmtItem = $pdo->prepare(
         "INSERT INTO order_items
-        (order_id, nama_produk, harga, qty)
+        (
+            order_id,
+            nama_produk,
+            harga,
+            qty
+        )
         VALUES
-        (:order_id, :nama, :harga, :qty)"
+        (
+            :order_id,
+            :nama,
+            :harga,
+            :qty
+        )"
     );
 
     foreach ($itemsToInsert as $item) {
+
         $stmtItem->execute(array(
             ':order_id' => $orderId,
             ':nama' => $item['nama'],
@@ -99,14 +168,18 @@ try {
         ));
     }
 
+    // Menyimpan seluruh perubahan
     $pdo->commit();
 
+    // Mengosongkan keranjang setelah berhasil
     unset($_SESSION['cart']);
 
+    // Menuju halaman status pesanan
     header('Location: status_pesanan.php?id=' . $orderId);
     exit;
 
 } catch (Exception $e) {
+
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
     }

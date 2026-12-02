@@ -121,8 +121,7 @@
                 <a href="riwayat_pesanan.php">Riwayat</a>
                 <a href="profil.php">Profil</a>
                 <a href="logout.php"
-                   class="nav-button"
-                   onclick="return confirm('Yakin ingin logout?')">
+                   class="btn-logout">
                     Logout
                 </a>
             </div>
@@ -206,6 +205,51 @@
                     name="longitude"
                     id="longitude"
                 />
+                <div class="payment-section">
+                    <h3>Metode Pembayaran</h3>
+                    <p>Pilih metode pembayaran yang ingin kamu gunakan.</p>
+
+                    <div class="payment-section">
+    <h3>Metode Pembayaran</h3>
+    <p>Pilih metode pembayaran yang ingin digunakan.</p>
+
+    <div class="payment-options">
+
+        <label class="payment-option">
+            <input type="radio"
+                   name="metode_pembayaran"
+                   value="COD"
+                   required>
+            <div>
+                <strong>COD</strong>
+                <p>Bayar saat pesanan diterima.</p>
+            </div>
+        </label>
+
+        <label class="payment-option">
+            <input type="radio"
+                   name="metode_pembayaran"
+                   value="Transfer Bank"
+                   required>
+            <div>
+                <strong>Transfer Bank</strong>
+                <p>Bayar melalui transfer bank.</p>
+            </div>
+        </label>
+
+        <label class="payment-option">
+            <input type="radio"
+                   name="metode_pembayaran"
+                   value="QRIS"
+                   required>
+            <div>
+                <strong>QRIS</strong>
+                <p>Bayar menggunakan QRIS.</p>
+            </div>
+        </label>
+
+    </div>
+</div>
 
                 <button
                     type="submit"

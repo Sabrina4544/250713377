@@ -2,6 +2,8 @@
 <?php
 session_start();
 
+$pdo = require __DIR__ . '/database.php';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_to_cart'])) {
     $id = (int)$_POST['id'];
 
@@ -85,6 +87,35 @@ $produk = array(
         'gambar' => 'images/Cheese Bun.jpg'
     )
 );
+
+// Mengambil rata-rata rating setiap produk
+$stmtRating = $pdo->query(
+    "SELECT
+        product_id,
+        ROUND(AVG(rating), 1) AS rata_rata,
+        COUNT(*) AS jumlah
+     FROM reviews
+     GROUP BY product_id"
+);
+
+$ratingData = array();
+
+foreach ($stmtRating->fetchAll() as $row) {
+    $ratingData[$row['product_id']] = $row;
+}
+
+// Mengambil komentar pelanggan
+$stmtKomentar = $pdo->query(
+    "SELECT product_id, rating, komentar, created_at
+     FROM reviews
+     ORDER BY created_at DESC"
+);
+
+$komentarData = array();
+
+foreach ($stmtKomentar->fetchAll() as $row) {
+    $komentarData[$row['product_id']][] = $row;
+}
 ?>
 
 <!DOCTYPE html>
@@ -92,8 +123,64 @@ $produk = array(
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>Katalog Produk | Sweet Crumbs</title>
+
     <link rel="stylesheet" href="css/style.css">
+
+    <style>
+        .product-rating {
+            margin-top: 10px;
+            font-size: 13px;
+            color: var(--brown);
+        }
+
+        .product-rating .stars,
+        .modal-rating .stars {
+            color: #e5a52b;
+            letter-spacing: 2px;
+        }
+
+        .product-rating small {
+            color: var(--muted);
+        }
+
+        .modal-rating {
+            margin: 15px 0;
+            font-size: 14px;
+        }
+
+        .modal-reviews {
+            margin-top: 20px;
+            padding-top: 15px;
+            border-top: 1px solid var(--line);
+        }
+
+        .review-item {
+            padding: 12px 0;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .review-item .review-stars {
+            color: #e5a52b;
+            margin-bottom: 5px;
+        }
+
+        .review-item p {
+            margin: 5px 0;
+            font-size: 14px;
+        }
+
+        .review-item small {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .no-review {
+            color: var(--muted);
+            font-size: 13px;
+        }
+    </style>
 </head>
 
 <body>
@@ -120,30 +207,22 @@ $produk = array(
 
             <?php if (isset($_SESSION['user_id'])): ?>
 
-                <a href="pemesanan.php">
-                    Keranjang
-                </a>
+                <a href="pemesanan.php">Keranjang</a>
 
                 <a href="riwayat_pesanan.php"
                    class="<?= (basename($_SERVER['PHP_SELF']) == 'riwayat_pesanan.php') ? 'active' : '' ?>">
                     Riwayat
                 </a>
 
-                <a href="profil.php">
-                    Profil
-                </a>
+                <a href="profil.php">Profil</a>
 
-                <a href="logout.php"
-                   class="nav-button"
-                   onclick="return confirm('Yakin ingin logout?')">
+                <a href="logout.php" class="btn-logout">
                     Logout
                 </a>
 
             <?php else: ?>
 
-                <a href="login.php">
-                    Login
-                </a>
+                <a href="login.php">Login</a>
 
                 <a class="nav-button" href="pendaftaran.php">
                     Daftar
@@ -183,6 +262,15 @@ $produk = array(
 
         <?php foreach ($produk as $item): ?>
 
+        <?php
+            $id = $item['id'];
+            $dataRating = $ratingData[$id] ?? null;
+
+            $rataRata = $dataRating ? (float)$dataRating['rata_rata'] : 0;
+            $jumlahRating = $dataRating ? (int)$dataRating['jumlah'] : 0;
+            $bintang = (int)round($rataRata);
+        ?>
+
         <div
             class="product-card"
             data-kategori="<?= htmlspecialchars($item['kategori']) ?>"
@@ -214,6 +302,29 @@ $produk = array(
                 <h3><?= htmlspecialchars($item['nama']) ?></h3>
 
                 <p><?= htmlspecialchars($item['deskripsi']) ?></p>
+
+                <!-- Rating Produk -->
+                <div class="product-rating">
+
+                    <?php if ($jumlahRating > 0): ?>
+
+                        <span class="stars">
+                            <?= str_repeat('★', $bintang) . str_repeat('☆', 5 - $bintang) ?>
+                        </span>
+
+                        <strong><?= number_format($rataRata, 1) ?>/5</strong>
+
+                        <small>
+                            (<?= $jumlahRating ?> ulasan)
+                        </small>
+
+                    <?php else: ?>
+
+                        <small>Belum ada rating</small>
+
+                    <?php endif; ?>
+
+                </div>
 
                 <h4>
                     Rp <?= number_format($item['harga'], 0, ',', '.') ?>
@@ -256,6 +367,9 @@ $produk = array(
 
                 <h3 id="modalHarga" class="price"></h3>
 
+                <!-- Rating di Modal -->
+                <div id="modalRating" class="modal-rating"></div>
+
                 <form method="POST" action="katalog.php">
 
                     <input type="hidden" name="id" id="modalId">
@@ -271,6 +385,15 @@ $produk = array(
 
                 </form>
 
+                <!-- Daftar Komentar -->
+                <div class="modal-reviews">
+
+                    <h3>Ulasan Pelanggan</h3>
+
+                    <div id="modalUlasan"></div>
+
+                </div>
+
             </div>
         </div>
     </div>
@@ -283,8 +406,13 @@ $produk = array(
 </div>
 
 
-<!-- JavaScript -->
 <script>
+// Data rating dari database
+const ratingData = <?= json_encode($ratingData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+
+// Data komentar dari database
+const komentarData = <?= json_encode($komentarData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+
 let kategoriAktif = 'Semua';
 
 function filterProduk(kategori, tombol) {
@@ -339,6 +467,61 @@ function bukaModal(id, nama, kategori, deskripsi, harga, gambar) {
     }).format(harga);
 
     document.getElementById('modalHarga').innerText = formatHarga;
+
+    // Menampilkan rata-rata rating
+    let data = ratingData[id];
+    let bagianRating = document.getElementById('modalRating');
+
+    if (data && Number(data.jumlah) > 0) {
+        let rata = Number(data.rata_rata);
+        let jumlah = Number(data.jumlah);
+        let bintang = Math.round(rata);
+
+        bagianRating.innerHTML =
+            '<span class="stars">' +
+            '★'.repeat(bintang) + '☆'.repeat(5 - bintang) +
+            '</span> <strong>' + rata.toFixed(1) +
+            '/5</strong> (' + jumlah + ' ulasan)';
+    } else {
+        bagianRating.innerText = 'Belum ada rating';
+    }
+
+    // Menampilkan komentar pelanggan
+    let daftarUlasan = document.getElementById('modalUlasan');
+    daftarUlasan.innerHTML = '';
+
+    let ulasan = komentarData[id] || [];
+
+    if (ulasan.length > 0) {
+        ulasan.forEach(function(item) {
+            let review = document.createElement('div');
+            review.className = 'review-item';
+
+            let stars = document.createElement('div');
+            stars.className = 'review-stars';
+            stars.textContent =
+                '★'.repeat(Number(item.rating)) +
+                '☆'.repeat(5 - Number(item.rating));
+
+            let komentar = document.createElement('p');
+            komentar.textContent = item.komentar || 'Tidak ada komentar.';
+
+            let tanggal = document.createElement('small');
+            tanggal.textContent = item.created_at;
+
+            review.appendChild(stars);
+            review.appendChild(komentar);
+            review.appendChild(tanggal);
+
+            daftarUlasan.appendChild(review);
+        });
+    } else {
+        let pesan = document.createElement('p');
+        pesan.className = 'no-review';
+        pesan.textContent = 'Belum ada ulasan untuk produk ini.';
+
+        daftarUlasan.appendChild(pesan);
+    }
 
     document.getElementById('productModal').style.display = 'flex';
 }

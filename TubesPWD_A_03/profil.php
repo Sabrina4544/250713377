@@ -16,7 +16,9 @@ $userId = $_SESSION['user_id'];
 $message = '';
 $messageType = '';
 
-// Folder penyimpanan foto profil
+$maxPhotoMB    = 5;
+$maxPhotoBytes = $maxPhotoMB * 1024 * 1024;
+
 $uploadDir = __DIR__ . '/uploads/profil/';
 if (!is_dir($uploadDir)) {
     mkdir($uploadDir, 0777, true);
@@ -26,7 +28,6 @@ if (!isset($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-// Mengambil data pengguna
 $query = $pdo->prepare("SELECT * FROM users WHERE id = :id");
 $query->execute(array(':id' => $userId));
 $user = $query->fetch();
@@ -140,7 +141,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
                 $update->execute(array(':hash' => $newHash, ':id' => $userId));
 
-                // Session ID diganti demi keamanan setelah password berubah
                 session_regenerate_id(true);
 
                 $query->execute(array(':id' => $userId));
@@ -161,7 +161,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $file = $_FILES['photo'] ?? null;
 
-        // Tipe gambar yang diizinkan beserta ekstensi yang akan dipakai
         $allowed = array(
             'image/jpeg' => 'jpg',
             'image/png'  => 'png',
@@ -172,16 +171,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $message = 'Pilih foto terlebih dahulu.';
             $messageType = 'error';
 
+        } elseif ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE) {
+            $message = 'Ukuran foto maksimal ' . $maxPhotoMB . ' MB.';
+            $messageType = 'error';
+
         } elseif ($file['error'] !== UPLOAD_ERR_OK) {
             $message = 'Upload gagal. Silakan coba lagi.';
             $messageType = 'error';
 
-        } elseif ($file['size'] > 2 * 1024 * 1024) {
-            $message = 'Ukuran foto maksimal 2 MB.';
+        } elseif ($file['size'] > $maxPhotoBytes) {
+            $message = 'Ukuran foto maksimal ' . $maxPhotoMB . ' MB.';
             $messageType = 'error';
 
         } else {
-            // getimagesize membaca isi file, jadi tidak bisa dikelabui hanya dengan ganti ekstensi
             $imageInfo = @getimagesize($file['tmp_name']);
 
             if ($imageInfo === false || !isset($allowed[$imageInfo['mime']])) {
@@ -199,7 +201,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         );
                         $update->execute(array(':photo' => $newName, ':id' => $userId));
 
-                        // Hapus foto lama agar folder tidak menumpuk
                         if (!empty($user['profile_photo'])) {
                             $oldFile = $uploadDir . basename($user['profile_photo']);
                             if (is_file($oldFile)) {

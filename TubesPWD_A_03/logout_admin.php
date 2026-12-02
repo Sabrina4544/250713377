@@ -2,18 +2,13 @@
 <?php
 session_start();
 
-// Hapus session admin
-unset(
-    $_SESSION['admin_id'],
-    $_SESSION['admin_username']
-);
+// Hapus semua session admin
+$_SESSION = [];
 
-// Hapus seluruh session
-$_SESSION = array();
-
+// Hapus session
 session_destroy();
 
-// Kembali ke halaman beranda
-header('Location: index.php');
+// Arahkan langsung ke login pengguna
+header("Location: login.php");
 exit;
 ?>
